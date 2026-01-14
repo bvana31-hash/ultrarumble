@@ -1,0 +1,216 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ultra Rumble VR Simulator</title>
+<style>
+body { font-family: monospace; background:#111; color:#fff; padding:20px; }
+#log { background:#222; padding:10px; height:300px; overflow-y:auto; white-space:pre-wrap; }
+.hero-box { margin:5px 0; padding:5px; border:1px solid #fff; }
+button { margin:5px; padding:5px 10px; cursor:pointer; }
+.attack { margin:2px; padding:2px 5px; border:1px solid #fff; display:inline-block; cursor:pointer; }
+</style>
+</head>
+<body>
+<h1>Ultra Rumble VR – GodMonolith Simulator</h1>
+
+
+<div>
+  <label>Select Hero:</label>
+  <select id="heroSelect">
+    <option>Deku</option>
+    <option>Bakugo</option>
+    <option>Todoroki</option>
+    <option>AllMight</option>
+  </select>
+  <button onclick="startMatch()">Start Match</button>
+</div>
+
+
+<div id="heroStats"></div>
+
+
+<h2>Attacks:</h2>
+<div id="attacks"></div>
+
+
+<h2>Game Log:</h2>
+<div id="log"></div>
+
+
+<script>
+// ========================
+// GAME STATE
+// ========================
+let hero = null;
+let state = 'Boot';
+let hp = 0;
+let maxHP = 0;
+let plusUltra = 0;
+let plusUltraActive = false;
+let allOutActive = false;
+let attackList = [];
+let cooldowns = {};
+let statuses = {};
+let replayTimeline = [];
+
+
+// ========================
+// HERO DATA
+// ========================
+const heroes = {
+  Deku: {
+    role: 'Strike',
+    maxHP: 300,
+    attacks: [
+      { name:'One For All', key:'A', power:50 },
+      { name:'Detroit Smash', key:'S', power:70 },
+      { name:'Blackwhip', key:'D', power:60 },
+      { name:'Shoot Style', key:'F', power:40 },
+    ]
+  },
+  Bakugo: {
+    role:'Assault',
+    maxHP:350,
+    attacks:[
+      { name:'Explosion', key:'A', power:60 },
+      { name:'Grenade Smash', key:'S', power:50 },
+      { name:'Kickback', key:'D', power:45 },
+      { name:'Stun Blast', key:'F', power:55 },
+    ]
+  },
+  Todoroki: {
+    role:'Technical',
+    maxHP:320,
+    attacks:[
+      { name:'Ice Wall', key:'A', power:40 },
+      { name:'Fire Blast', key:'S', power:60 },
+      { name:'Dual Shout', key:'D', power:50 },
+      { name:'Freeze Zone', key:'F', power:45 },
+    ]
+  },
+  AllMight: {
+    role:'Strike',
+    maxHP:500,
+    attacks:[
+      { name:'Smash', key:'A', power:70 },
+      { name:'United States of Smash', key:'S', power:90 },
+      { name:'Smash Upper', key:'D', power:60 },
+      { name:'Fist Barrage', key:'F', power:50 },
+    ]
+  }
+};
+
+
+// ========================
+// LOGGING
+// ========================
+function log(msg){
+  const l = document.getElementById('log');
+  l.textContent += msg + '\n';
+  l.scrollTop = l.scrollHeight;
+}
+
+
+// ========================
+// HERO STATS UI
+// ========================
+function updateHeroStats(){
+  document.getElementById('heroStats').innerHTML = `
+    <div class="hero-box">
+      <b>HP:</b> ${hp}/${maxHP} <br>
+      <b>Plus Ultra:</b> ${plusUltra.toFixed(1)}% <br>
+      <b>Mode:</b> ${allOutActive?'ALL OUT!!!!!':(plusUltra>=100?'100%':'Normal')}
+    </div>
+  `;
+}
+
+
+// ========================
+// ATTACKS UI
+// ========================
+function renderAttacks(){
+  const container = document.getElementById('attacks');
+  container.innerHTML = '';
+  attackList = hero.attacks.map(a => ({...a}));
+  attackList.forEach(a => {
+    const btn = document.createElement('div');
+    btn.textContent = `${a.name} [${a.key}]`;
+    btn.className = 'attack';
+    btn.onclick = ()=>useAttack(a);
+    container.appendChild(btn);
+  });
+}
+
+
+// ========================
+// START MATCH
+// ========================
+function startMatch(){
+  const selected = document.getElementById('heroSelect').value;
+  hero = heroes[selected];
+  hp = hero.maxHP;
+  maxHP = hero.maxHP;
+  plusUltra = 0;
+  plusUltraActive = false;
+  allOutActive = false;
+  cooldowns = {};
+  statuses = {};
+  replayTimeline = [];
+  log(`Match started! Hero: ${selected}, HP: ${hp}`);
+  updateHeroStats();
+  renderAttacks();
+  state = 'Match';
+}
+
+
+// ========================
+// ATTACK HANDLER
+// ========================
+function useAttack(a){
+  if(cooldowns[a.name] && cooldowns[a.name] > Date.now()){
+    log(`Attack ${a.name} is on cooldown!`);
+    return;
+  }
+  log(`Used attack: ${a.name}, Power: ${a.power}`);
+  plusUltra += a.power*0.5;
+  if(plusUltra>=100 && !allOutActive){
+    plusUltra = 100;
+    log('100% Mode activated!');
+  }
+  if(allOutActive){
+    log('ALL OUT!!!!! Mode activated! All attacks get extra power!');
+  }
+  cooldowns[a.name] = Date.now()+500; // 0.5s cooldown
+  replayTimeline.push({time:Date.now(),action:a.name});
+  updateHeroStats();
+}
+
+
+// ========================
+// KEYBIND HANDLER
+// ========================
+document.addEventListener('keydown', e=>{
+  const atk = attackList.find(a=>a.key.toLowerCase()===e.key.toLowerCase());
+  if(atk) useAttack(atk);
+});
+
+
+// ========================
+// GAME LOOP
+// ========================
+setInterval(()=>{
+  if(state!=='Match') return;
+  if(plusUltra>0 && !allOutActive) plusUltra -= 0.1;
+  if(plusUltra>=100 && !allOutActive) log("100% Mode! Hero is stronger!");
+  if(plusUltra>=200 && !allOutActive){
+    allOutActive = true;
+    log("ALL OUT!!!!! MODE UNLOCKED!!! Hero transforms!");
+  }
+  updateHeroStats();
+}, 100);
+</script>
+
+
+</body>
+</html>
